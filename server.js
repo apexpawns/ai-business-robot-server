@@ -15,11 +15,11 @@ const path = require('path');
 
 const PORT = process.env.PORT || 10000;
 const JWT_SECRET = process.env.JWT_SECRET || '';
-const DATABASE_URL = process.env.DATABASE_URL || '';
+const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || '';
 const AI_API_KEY = process.env.AI_API_KEY || '';
 const AI_API_URL = process.env.AI_API_URL || 'https://api.openai.com/v1/chat/completions';
 const AI_MODEL = process.env.AI_MODEL || 'gpt-4o-mini';
-const CORS_ORIGINS = (process.env.CORS_ORIGINS || 'https://ai-business-robot.netlify.app')
+const CORS_ORIGINS = (process.env.CORS_ORIGINS || 'https://aibusinessrobot.netlify.app,https://ai-business-robot.netlify.app')
   .split(',').map(s => s.trim()).filter(Boolean);
 
 if (!JWT_SECRET || JWT_SECRET.length < 16) {
@@ -36,6 +36,7 @@ if (DATABASE_URL) {
   const { Pool } = require('pg');
   pgPool = new Pool({
     connectionString: DATABASE_URL,
+    max: 1,
     ssl: DATABASE_URL.includes('localhost') ? false : { rejectUnauthorized: false }
   });
 } else {
@@ -323,7 +324,7 @@ const wrap = fn => (req, res) => fn(req, res).catch(e => {
 /* ============================== HEALTH ============================== */
 app.get('/', (req, res) => res.json({
   app: 'AI BUSINESS ROBOT Server', status: 'running', database: DB_TYPE,
-  website: 'https://ai-business-robot.netlify.app/', since: 2026
+  website: 'https://aibusinessrobot.netlify.app/', since: 2026
 }));
 app.get('/api/health', wrap(async (req, res) => {
   await dbGet('SELECT 1 AS ok');
@@ -396,7 +397,7 @@ app.get('/api/referral/me', requireAuth, wrap(async (req, res) => {
   const countRow = await dbGet('SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ?', [req.user.id]);
   res.json({
     referral_code: req.user.referral_code,
-    referral_link: 'https://ai-business-robot.netlify.app/?ref=' + req.user.referral_code,
+    referral_link: 'https://aibusinessrobot.netlify.app/?ref=' + req.user.referral_code,
     total_invited: Number(countRow.c),
     reward_days: parseInt(await getSetting('referral_reward_days', '7'), 10) || 7,
     note: 'Reward Admin WhatsApp par confirm karega jab invited user paid package lega.'
@@ -737,16 +738,23 @@ app.get('/api/admin/activity', requireAuth, requireAdmin, wrap(async (req, res) 
 /* ============================== START ============================== */
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 
-initDb()
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log('AI BUSINESS ROBOT Server running on port ' + PORT + ' | Database: ' + DB_TYPE);
-      if (DB_TYPE === 'sqlite') {
-        console.log('WARNING: DATABASE_URL set nahi, local SQLite use ho rahi hai (sirf testing). Production ke liye Render Postgres lagayein.');
-      }
-    });
-  })
-  .catch(e => {
-    console.error('Database init failed:', e);
-    process.exit(1);
-  });
+let dbReady = null;
+function ensureDb() {
+  if (!dbReady) dbReady = initDb();
+  return dbReady;
+}
+if (process.env.VERCEL) {
+  module.exports = async (req, res) => {
+    try { await ensureDb(); } catch (e) { return res.status(500).json({ error: 'Database init failed' }); }
+    return app(req, res);
+  };
+} else {
+  ensureDb()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log('AI BUSINESS ROBOT Server running on port ' + PORT + ' | Database: ' + DB_TYPE);
+      });
+    })
+    .catch(e => { console.error('Database init failed:', e); process.exit(1); });
+  module.exports = app;
+}
