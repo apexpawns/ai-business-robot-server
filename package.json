@@ -1,0 +1,1 @@
+{"dependencies":{"express":"^4.19.2","pg":"^8.12.0"},"description":"AI BUSINESS ROBOT - real server + database backend (users, admin stats, referrals, subscriptions, support, business records)","engines":{"node":">=22.5.0"},"main":"server.js","name":"ai-business-robot-server","scripts":{"start":"node server.js"},"version":"1.0.0"}

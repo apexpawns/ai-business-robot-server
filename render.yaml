@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: ai-business-robot-server
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_NAME
+        value: Rashid Ali
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: CORS_ORIGINS
+        value: https://ai-business-robot.netlify.app
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ai-business-robot-db
+          property: connectionString
+
+databases:
+  - name: ai-business-robot-db
+    plan: free
